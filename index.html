@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bloomchichi — le fil des marchés</title>
+<meta name="theme-color" content="#0a2540">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bloomchichi">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: salle des marchés calme, précise, lisible d'un coup d'œil
+   IDEA: le fil d'agence (wire) — un bandeau défilant et une colonne horodatée
+   PICTURE: le flux lui-même, heures en grand dans la marge
+   COLOUR+TYPE: mer profonde #0a2540, ciel #8fd3ff, rose signal #ff5c8a ; Hanken Grotesk
+   LAYOUT: barre d'état, bandeau, filtres, sources | fil */
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0e2d4d;--line:#1d4268;--ink:#f3f8fc;--mute:#9db4cb;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#5fe0a8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(4vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.brand{font-weight:300;font-size:clamp(24px,3vw,32px);line-height:1.05;letter-spacing:-.01em;margin:0}
+.brand b{font-weight:700;color:var(--sky)}
+.status{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px;margin-right:auto}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none}
+.dot.busy{background:var(--sky);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--sky)}
+.btn.primary{background:var(--sky);color:#0a2540;border-color:var(--sky);font-weight:600}
+.btn.on{border-color:var(--pink);color:var(--pink)}
+select.btn{padding-right:8px}
+</style>
+<header class="top">
+  <h1 class="brand">Bloom<b>chichi</b></h1>
+  <div class="status" aria-live="polite"><span class="dot" id="dot"></span><span id="statusTxt">Chargement des flux…</span></div>
+  <div class="actions">
+    <select class="btn" id="interval" aria-label="Fréquence de rafraîchissement">
+      <option value="30">Toutes les 30 s</option><option value="60">Toutes les minutes</option>
+      <option value="120">Toutes les 2 min</option><option value="300">Toutes les 5 min</option><option value="0">Manuel</option>
+    </select>
+    <button class="btn" id="notifBtn" type="button">Alertes</button>
+    <button class="btn primary" id="refreshBtn" type="button">Actualiser</button>
+  </div>
+</header>
+
+<style>
+.ticker{overflow:hidden;border-bottom:1px solid var(--line);background:#071d33;white-space:nowrap}
+.track{display:inline-flex;gap:48px;padding:10px 0;animation:roll 120s linear infinite}
+.ticker:hover .track{animation-play-state:paused}
+.track a{text-decoration:none;font-size:14px;color:var(--mute)}
+.track a b{color:var(--sky);font-weight:600;margin-right:8px}
+.track a:hover{color:var(--ink)}
+@keyframes roll{to{transform:translateX(-50%)}}
+</style>
+<div class="ticker" aria-label="Dernières dépêches"><div class="track" id="track"></div></div>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:10px;padding:16px max(4vw,16px);align-items:center}
+.field{flex:1 1 220px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);padding:0 14px;font-size:16px}
+.field::placeholder{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.chip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);min-height:44px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--pink)}
+</style>
+<section class="filters">
+  <input class="field" id="q" type="search" placeholder="Rechercher (ex. Nvidia, pétrole, BCE)…" aria-label="Rechercher">
+  <input class="field" id="watch" type="text" placeholder="Mots surveillés, séparés par des virgules" aria-label="Mots surveillés">
+  <label class="chk"><input type="checkbox" id="watchOnly"> Seulement les mots surveillés</label>
+  <label class="chk"><input type="checkbox" id="compact"> Vue compacte</label>
+  <div class="chips" id="cats" role="group" aria-label="Catégories"></div>
+</section>
+
+<style>
+.main{display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;padding:0 max(4vw,16px) 48px;max-width:1400px}
+.side{border:1px solid var(--line);border-radius:14px;padding:4px 16px 16px;align-self:start;background:var(--bg2)}
+.side summary{cursor:pointer;font-weight:600;padding:12px 0;min-height:44px}
+.src{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px;cursor:pointer}
+.src input{width:18px;height:18px;accent-color:var(--sky);flex:none}
+.src .nm{flex:1}
+.src .n{color:var(--mute);font-variant-numeric:tabular-nums}
+.sd{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
+.sd.ok{background:var(--ok)}.sd.err{background:var(--pink)}.sd.load{background:var(--sky);animation:pulse 1s infinite}
+.side h3{font-size:13px;color:var(--mute);font-weight:500;margin:16px 0 4px}
+.add{display:grid;gap:8px;margin-top:8px}
+.add .field{min-height:40px;font-size:14px}
+.note{font-size:13px;color:var(--mute);margin:12px 0 0}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="main">
+<details class="side" id="sideBox" open>
+  <summary>Sources</summary>
+  <div id="srcList"></div>
+  <h3>Ajouter un flux RSS</h3>
+  <form class="add" id="addForm">
+    <input class="field" id="addName" placeholder="Nom (ex. Zonebourse)" required>
+    <input class="field" id="addUrl" type="url" placeholder="https://…/rss.xml" required>
+    <button class="btn" type="submit">Ajouter</button>
+  </form>
+  <h3>Proxy personnel (optionnel)</h3>
+  <input class="field" id="proxy" placeholder="https://mon-proxy.workers.dev/?url=" aria-label="Proxy personnel">
+  <p class="note">Les navigateurs bloquent la lecture directe des flux d'autres sites : l'app passe par des proxys publics, puis par le vôtre s'il est renseigné.</p>
+</details>
+
+<style>
+.feed{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.tm{font-size:22px;font-weight:300;font-variant-numeric:tabular-nums;color:var(--sky);line-height:1.1;white-space:nowrap}
+.ago{display:block;font-size:13px;color:var(--mute);font-weight:400;margin-top:2px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-bottom:4px}
+.tag{font-weight:600;padding:2px 8px;border-radius:6px;color:#0a2540}
+.new{color:var(--pink);font-weight:700}
+.it h2{font-size:18px;line-height:1.3;font-weight:600;margin:0;text-wrap:pretty}
+.it h2 a{text-decoration:none}
+.it h2 a:hover{text-decoration:underline;text-decoration-color:var(--sky)}
+.it p{margin:6px 0 0;color:#c9d7e5;font-size:15px;max-width:72ch}
+.compact .it{padding:8px 0;grid-template-columns:56px minmax(0,1fr)}
+.compact .it p,.compact .ago{display:none}
+.compact .tm{font-size:16px}.compact .it h2{font-size:15px;font-weight:500}
+mark{background:var(--pink);color:#fff;border-radius:3px;padding:0 3px}
+.hit{box-shadow:inset 3px 0 0 var(--pink);padding-left:12px!important}
+.empty{padding:48px 0;color:var(--mute);text-align:center}
+.more{display:block;margin:20px auto 0}
+@media(max-width:600px){.it{grid-template-columns:minmax(0,1fr)}.tm{font-size:15px}.ago{display:inline;margin-left:8px}}
+</style>
+<main>
+  <ul class="feed" id="feed"><li class="empty">Connexion aux salles de rédaction…</li></ul>
+  <button class="btn more" id="moreBtn" type="button" hidden>Afficher plus</button>
+</main>
+</div>
+
+<script>
+{
+const GN=q=>'https://news.google.com/rss/search?q='+encodeURIComponent(q)+'&hl=en-US&gl=US&ceid=US:en';
+const SOURCES=[
+ {id:'bbg-mkt',name:'Bloomberg Marchés',cat:'Marchés',color:'#c39bff',url:'https://feeds.bloomberg.com/markets/news.rss'},
+ {id:'bbg-eco',name:'Bloomberg Économie',cat:'Économie',color:'#c39bff',url:'https://feeds.bloomberg.com/economics/news.rss'},
+ {id:'bbg-tech',name:'Bloomberg Tech',cat:'Tech',color:'#c39bff',url:'https://feeds.bloomberg.com/technology/news.rss'},
+ {id:'rtr-mkt',name:'Reuters Marchés',cat:'Marchés',color:'#ff9f43',gn:1,url:GN('when:24h site:reuters.com/markets')},
+ {id:'rtr-biz',name:'Reuters Business',cat:'Économie',color:'#ff9f43',gn:1,url:GN('when:24h site:reuters.com/business')},
+ {id:'ft',name:'Financial Times',cat:'Marchés',color:'#ffc2a1',url:'https://www.ft.com/markets?format=rss'},
+ {id:'wsj',name:'WSJ Marchés',cat:'Marchés',color:'#e8e8e8',url:'https://feeds.a.dj.com/rss/RSSMarketsMain.xml'},
+ {id:'cnbc',name:'CNBC',cat:'Marchés',color:'#6fb7ff',url:'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114'},
+ {id:'mw',name:'MarketWatch',cat:'Marchés',color:'#5fe0a8',url:'https://feeds.content.dowjones.io/public/rss/mw_topstories'},
+ {id:'yahoo',name:'Yahoo Finance',cat:'Marchés',color:'#b48cff',url:'https://finance.yahoo.com/news/rssindex'},
+ {id:'eco',name:'The Economist',cat:'Économie',color:'#ff7b7b',url:'https://www.economist.com/finance-and-economics/rss.xml'},
+ {id:'echos',name:'Les Echos',cat:'France',color:'#ffd166',url:'https://services.lesechos.fr/rss/les-echos-finance-marches.xml'},
+ {id:'figaro',name:'Le Figaro Éco',cat:'France',color:'#8fd3ff',url:'https://www.lefigaro.fr/rss/figaro_economie.xml'},
+ {id:'coindesk',name:'CoinDesk',cat:'Crypto',color:'#f7c948',url:'https://www.coindesk.com/arc/outboundfeeds/rss/'}
+];
+const PROXIES=[
+ u=>u,
+ u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+ u=>'https://corsproxy.io/?url='+encodeURIComponent(u),
+ u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='bloomchichi.v1';
+let S={enabled:{},interval:60,watch:'Fed, BCE, CAC 40, inflation',watchOnly:false,compact:false,custom:[],proxy:'',cat:'Tout'};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const all=()=>SOURCES.concat(S.custom.map(c=>({...c,cat:'Perso',color:'#ff5c8a',custom:1})));
+const on=s=>S.enabled[s.id]!==false;
+const state={};            // id -> {status,count}
+const items=new Map();     // key -> item
+const firstSeen=new Map(); // key -> ts
+let initial=true,busy=false,next=0,limit=120,goodProxy=0,unread=0;
+
+const strip=h=>{if(!h)return'';const t=new DOMParser().parseFromString(h,'text/html').body.textContent||'';return t.replace(/\s+/g,' ').trim()};
+function parse(xml,src){
+  const d=new DOMParser().parseFromString(xml,'text/xml');
+  if(d.querySelector('parsererror'))throw new Error('XML invalide');
+  return [...d.querySelectorAll('item,entry')].slice(0,50).map(n=>{
+    const g=t=>(n.getElementsByTagName(t)[0]?.textContent||'').trim();
+    let link=g('link');if(!link){const l=n.querySelector('link[href]');link=l?l.getAttribute('href'):''}
+    let title=strip(g('title'));
+    if(src.gn)title=title.replace(/\s+-\s+[^-]+$/,'');
+    const date=new Date(g('pubDate')||g('published')||g('updated')||g('dc:date')||Date.now());
+    let desc=src.gn?'':strip(g('description')||g('summary')||g('content:encoded')||g('content'));
+    if(desc.length>260)desc=desc.slice(0,257).replace(/\s\S*$/,'')+'…';
+    return {title,link,date:isNaN(date)?new Date():date,desc,src};
+  }).filter(i=>i.title&&/^https?:/.test(i.link));
+}
+async function get(url,ms=12000){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{const r=await fetch(url,{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error(r.status);return await r.text()}
+  finally{clearTimeout(t)}
+}
+async function fetchFeed(src){
+  const list=PROXIES.slice();
+  if(S.proxy.trim())list.unshift(u=>S.proxy.trim().includes('{url}')?S.proxy.trim().replace('{url}',encodeURIComponent(u)):S.proxy.trim()+encodeURIComponent(u));
+  const order=[...list.keys()];order.sort((a,b)=>(b===goodProxy)-(a===goodProxy));
+  for(const i of order){
+    try{const txt=await get(list[i](src.url),i===0&&!S.proxy?6000:12000);
+      if(!/<(rss|feed|rdf)/i.test(txt.slice(0,3000)))continue;
+      goodProxy=i;return parse(txt,src)}catch(e){}
+  }
+  const r=await get('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(src.url));
+  const j=JSON.parse(r);if(j.status!=='ok')throw new Error('indisponible');
+  return j.items.map(x=>({title:strip(x.title).replace(src.gn?/\s+-\s+[^-]+$/:/$^/,''),link:x.link,date:new Date((x.pubDate||'').replace(' ','T')+'Z'),desc:src.gn?'':strip(x.description).slice(0,260),src}));
+}
+const keyOf=i=>i.title.toLowerCase().replace(/[^a-z0-9à-ÿ]/g,'').slice(0,90);
+const terms=()=>S.watch.split(',').map(s=>s.trim()).filter(Boolean);
+const rx=()=>{const t=terms();return t.length?new RegExp('('+t.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi'):null};
+
+async function refresh(){
+  if(busy)return;busy=true;$('dot').className='dot busy';$('statusTxt').textContent='Mise à jour…';
+  const fresh=[];const srcs=all().filter(on);
+  srcs.forEach(s=>state[s.id]={...state[s.id],status:'load'});renderSources();
+  await Promise.allSettled(srcs.map(async s=>{
+    try{const list=await fetchFeed(s);state[s.id]={status:'ok',count:list.length};
+      for(const it of list){const k=keyOf(it);if(!items.has(k)){items.set(k,it);if(!initial){firstSeen.set(k,Date.now());fresh.push(it)}}}
+    }catch(e){state[s.id]={status:'err',count:0}}
+    renderSources();render();
+  }));
+  const cut=Date.now()-3*864e5;for(const [k,i] of items)if(i.date<cut)items.delete(k);
+  if(fresh.length){unread+=fresh.length;document.title=`(${unread}) Bloomchichi`;alertWatch(fresh)}
+  initial=false;busy=false;
+  const ok=srcs.filter(s=>state[s.id]?.status==='ok').length;
+  $('dot').className='dot';$('dot').style.background=ok?'':'var(--pink)';
+  S.lastTxt=`${ok}/${srcs.length} sources · ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+  next=S.interval>0?Date.now()+S.interval*1000:0;tick();render();renderTicker();
+}
+function alertWatch(list){
+  const r=rx();if(!r||!('Notification'in window)||Notification.permission!=='granted')return;
+  list.filter(i=>{r.lastIndex=0;return r.test(i.title)}).slice(0,3).forEach(i=>{try{const n=new Notification(i.src.name,{body:i.title});n.onclick=()=>window.open(i.link,'_blank')}catch(e){}});
+}
+const rtf=new Intl.RelativeTimeFormat('fr',{numeric:'auto'});
+function ago(d){const s=(d-Date.now())/1000,a=Math.abs(s);
+  return a<60?'à l\'instant':a<3600?rtf.format(Math.round(s/60),'minute'):a<86400?rtf.format(Math.round(s/3600),'hour'):rtf.format(Math.round(s/86400),'day')}
+function render(){
+  const q=$('q').value.trim().toLowerCase(),r=rx();
+  let list=[...items.values()].filter(i=>on(i.src)&&(S.cat==='Tout'||i.src.cat===S.cat));
+  if(q)list=list.filter(i=>(i.title+' '+i.desc+' '+i.src.name).toLowerCase().includes(q));
+  const hit=i=>{if(!r)return false;r.lastIndex=0;return r.test(i.title+' '+i.desc)};
+  if(S.watchOnly)list=list.filter(hit);
+  list.sort((a,b)=>b.date-a.date);
+  $('feed').className='feed'+(S.compact?' compact':'');
+  if(!list.length){$('feed').innerHTML=`<li class="empty">${busy?'Chargement…':'Aucune dépêche ne correspond à ces filtres.'}</li>`;$('moreBtn').hidden=true;return}
+  const today=new Date().toDateString();
+  $('feed').innerHTML=list.slice(0,limit).map(i=>{
+    const k=keyOf(i),fs=firstSeen.get(k),isNew=fs&&Date.now()-fs<15*60e3;
+    const t=i.date.toDateString()===today?i.date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):i.date.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});
+    let title=esc(i.title);if(r)title=title.replace(r,'<mark>$1</mark>');
+    return `<li class="it${hit(i)?' hit':''}"><div class="tm">${esc(t)}<span class="ago">${esc(ago(i.date))}</span></div><div>
+      <div class="meta"><span class="tag" style="background:${esc(i.src.color)}">${esc(i.src.name)}</span><span>${esc(i.src.cat)}</span>${isNew?'<span class="new">Nouveau</span>':''}</div>
+      <h2><a href="${esc(i.link)}" target="_blank" rel="noopener">${title}</a></h2>${i.desc?`<p>${esc(i.desc)}</p>`:''}</div></li>`}).join('');
+  $('moreBtn').hidden=list.length<=limit;
+}
+function renderTicker(){
+  const l=[...items.values()].filter(on).sort((a,b)=>b.date-a.date).slice(0,20);
+  const h=l.map(i=>`<a href="${esc(i.link)}" target="_blank" rel="noopener"><b>${esc(i.src.name)}</b>${esc(i.title)}</a>`).join('');
+  $('track').innerHTML=h+h;
+}
+function renderSources(){
+  $('srcList').innerHTML=all().map(s=>{const st=state[s.id]||{};
+    return `<label class="src"><input type="checkbox" data-id="${esc(s.id)}" ${on(s)?'checked':''}><span class="sd ${on(s)?esc(st.status||''):''}" title="${st.status==='err'?'Flux indisponible':''}"></span><span class="nm">${esc(s.name)}</span><span class="n">${st.status==='ok'?st.count:st.status==='err'?'×':''}</span>${s.custom?`<button class="chip" data-del="${esc(s.id)}" type="button" aria-label="Supprimer ${esc(s.name)}">×</button>`:''}</label>`}).join('');
+}
+function renderCats(){
+  const cats=['Tout',...new Set(all().map(s=>s.cat))];
+  $('cats').innerHTML=cats.map(c=>`<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${c===S.cat}">${esc(c)}</button>`).join('');
+}
+function tick(){
+  if(busy)return;const base=S.lastTxt||'';
+  if(next){const s=Math.max(0,Math.round((next-Date.now())/1000));$('statusTxt').textContent=`${base} · prochaine dans ${s} s`;if(s<=0)refresh()}
+  else $('statusTxt').textContent=base+' · mode manuel';
+}
+
+$('interval').value=String(S.interval);$('watch').value=S.watch;$('watchOnly').checked=S.watchOnly;$('compact').checked=S.compact;$('proxy').value=S.proxy;
+if(matchMedia('(max-width:860px)').matches)$('sideBox').open=false;
+if('Notification'in window&&Notification.permission==='granted')$('notifBtn').classList.add('on');
+$('interval').onchange=e=>{S.interval=+e.target.value;save();next=S.interval?Date.now()+S.interval*1000:0;tick()};
+$('refreshBtn').onclick=()=>{unread=0;document.title='Bloomchichi — le fil des marchés';refresh()};
+$('notifBtn').onclick=async()=>{
+  if(!('Notification'in window)){$('statusTxt').textContent='Notifications non prises en charge ici';return}
+  try{const p=await Notification.requestPermission();$('notifBtn').classList.toggle('on',p==='granted')}catch(e){}
+};
+$('q').oninput=()=>{limit=120;render()};
+$('watch').oninput=e=>{S.watch=e.target.value;save();render()};
+$('watchOnly').onchange=e=>{S.watchOnly=e.target.checked;save();render()};
+$('compact').onchange=e=>{S.compact=e.target.checked;save();render()};
+$('proxy').onchange=e=>{S.proxy=e.target.value;save();refresh()};
+$('moreBtn').onclick=()=>{limit+=120;render()};
+$('cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;S.cat=b.dataset.cat;save();renderCats();render()};
+$('srcList').onclick=e=>{const d=e.target.closest('[data-del]');if(!d)return;e.preventDefault();
+  S.custom=S.custom.filter(c=>c.id!==d.dataset.del);for(const [k,i] of items)if(i.src.id===d.dataset.del)items.delete(k);save();renderSources();renderCats();render()};
+$('srcList').onchange=e=>{const c=e.target.closest('[data-id]');if(!c)return;S.enabled[c.dataset.id]=c.checked;save();renderSources();render();renderTicker();if(c.checked)refresh()};
+$('addForm').onsubmit=e=>{e.preventDefault();const name=$('addName').value.trim(),url=$('addUrl').value.trim();if(!name||!url)return;
+  S.custom.push({id:'c'+Date.now(),name,url});save();$('addForm').reset();renderSources();renderCats();refresh()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){unread=0;document.title='Bloomchichi — le fil des marchés'}});
+setInterval(tick,1000);
+setInterval(()=>{if(!busy)render()},60e3);
+renderCats();renderSources();refresh();
+}
+</script>
+</body>
+</html>
